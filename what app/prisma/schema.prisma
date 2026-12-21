@@ -1,0 +1,437 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../apps/api/src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum ConnectionStatus {
+  NOT_CONFIGURED
+  CONNECTING
+  CONNECTED
+  DISCONNECTED
+  SESSION_EXPIRED
+  ERROR
+}
+
+enum AccountType {
+  CLOUD_API
+  BUSINESS_APP_COEXISTENCE
+  PERSONAL_WHATSAPP_UNOFFICIAL
+}
+
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  STICKER
+  LOCATION
+  INTERACTIVE
+  UNSUPPORTED
+}
+
+enum DeliveryState {
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum SyncState {
+  QUEUED
+  RUNNING
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum HtmlTemplateStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+model User {
+  id                              String                   @id @default(cuid())
+  email                           String                   @unique
+  displayName                     String?                  @db.VarChar(100)
+  phoneNumber                     String?                  @db.VarChar(32)
+  passwordHash                    String
+  role                            UserRole                 @default(USER)
+  isActive                        Boolean                  @default(true)
+  scannerLimit                    Int                      @default(0)
+  scannerCapacity                 Int                      @default(0)
+  adminId                         String?
+  createdAt                       DateTime                 @default(now())
+  updatedAt                       DateTime                 @updatedAt
+  sessions                        ApplicationSession[]
+  signupAttempts                  SignupAttempt[]
+  whatsappAccounts                WhatsAppAccount[]
+  quickReplyTemplates             QuickReplyTemplate[]     @relation("QuickReplyTemplateAdmin")
+  htmlTemplates                   HtmlTemplate[]           @relation("HtmlTemplateAdmin")
+  createdHtmlTemplates            HtmlTemplate[]           @relation("HtmlTemplateCreator")
+  auditLogs                       AuditLog[]
+  scannerCapacityRequests         ScannerCapacityRequest[] @relation("ScannerCapacityRequestAdmin")
+  reviewedScannerCapacityRequests ScannerCapacityRequest[] @relation("ScannerCapacityRequestReviewer")
+  admin                           User?                    @relation("AdminUsers", fields: [adminId], references: [id], onDelete: SetNull)
+  managedUsers                    User[]                   @relation("AdminUsers")
+
+  @@index([createdAt])
+  @@index([adminId, role])
+}
+
+model SystemScannerCapacity {
+  id         String   @id @default("global")
+  totalSlots Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model ScannerCapacityRequest {
+  id                String    @id @default(cuid())
+  adminId           String
+  requestedCapacity Int
+  status            String    @default("PENDING")
+  reviewedById      String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  reviewedAt        DateTime?
+  admin             User      @relation("ScannerCapacityRequestAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+  reviewedBy        User?     @relation("ScannerCapacityRequestReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([adminId, status, createdAt])
+  @@index([status, createdAt])
+}
+
+model ApplicationSession {
+  id            String   @id @default(cuid())
+  tokenHash     String   @unique
+  csrfTokenHash String
+  userId        String
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model SignupAttempt {
+  id          String    @id @default(cuid())
+  tokenHash   String    @unique
+  userId      String
+  expiresAt   DateTime
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model QuickReplyTemplate {
+  id        String   @id @default(cuid())
+  adminId   String
+  name      String   @db.VarChar(80)
+  body      String   @db.VarChar(4096)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  admin     User     @relation("QuickReplyTemplateAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@unique([adminId, name])
+  @@index([adminId, createdAt])
+}
+
+model HtmlTemplate {
+  id             String             @id @default(cuid())
+  adminId        String
+  createdById    String?
+  name           String             @db.VarChar(120)
+  description    String?            @db.VarChar(500)
+  category       String             @default("General") @db.VarChar(60)
+  tags           String[]           @default([])
+  htmlContent    String             @db.Text
+  sourceFileName String?            @db.VarChar(255)
+  status         HtmlTemplateStatus @default(ACTIVE)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  admin          User               @relation("HtmlTemplateAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+  createdBy      User?              @relation("HtmlTemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([adminId, name])
+  @@index([adminId, status, category, updatedAt])
+  @@index([createdById])
+}
+
+model WhatsAppAccount {
+  id                      String                   @id @default(cuid())
+  ownerUserId             String
+  accountType             AccountType
+  status                  ConnectionStatus         @default(CONNECTING)
+  providerAccountId       String
+  providerPhoneNumberId   String                   @unique
+  personalJid             String?                  @unique
+  phoneNumber             String?
+  profileName             String?
+  profilePictureUrl       String?
+  historyFrom             DateTime?
+  historyTo               DateTime?
+  historyIsPartial        Boolean                  @default(true)
+  consentGrantedAt        DateTime?
+  messageHistoryConsentAt DateTime?
+  connectedAt             DateTime?
+  disconnectedAt          DateTime?
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  owner                   User                     @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  session                 WhatsAppSession?
+  personalSession         PersonalWhatsAppSession?
+  contacts                Contact[]
+  conversations           Conversation[]
+  groups                  Group[]
+  messages                Message[]
+  synchronizationLogs     SynchronizationLog[]
+
+  @@index([ownerUserId, status])
+  @@index([providerPhoneNumberId])
+}
+
+model WhatsAppSession {
+  id                   String          @id @default(cuid())
+  whatsappAccountId    String          @unique
+  encryptedAccessToken Bytes
+  tokenNonce           Bytes
+  tokenAuthTag         Bytes
+  encryptionKeyVersion Int             @default(1)
+  tokenExpiresAt       DateTime?
+  scopes               String[]
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  whatsappAccount      WhatsAppAccount @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+}
+
+model PersonalWhatsAppSession {
+  whatsappAccountId String                      @id
+  encryptedCreds    Bytes
+  nonce             Bytes
+  authTag           Bytes
+  createdAt         DateTime                    @default(now())
+  updatedAt         DateTime                    @updatedAt
+  whatsappAccount   WhatsAppAccount             @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+  signalKeys        PersonalWhatsAppSignalKey[]
+}
+
+model PersonalWhatsAppSignalKey {
+  whatsappAccountId String
+  keyType           String
+  keyId             String
+  encryptedValue    Bytes
+  nonce             Bytes
+  authTag           Bytes
+  updatedAt         DateTime                @updatedAt
+  session           PersonalWhatsAppSession @relation(fields: [whatsappAccountId], references: [whatsappAccountId], onDelete: Cascade)
+
+  @@id([whatsappAccountId, keyType, keyId])
+  @@index([whatsappAccountId, keyType])
+}
+
+model Contact {
+  id                String          @id @default(cuid())
+  whatsappAccountId String
+  providerContactId String
+  phoneNumber       String?
+  displayName       String?
+  profilePictureUrl String?
+  isInAddressBook   Boolean         @default(false)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  whatsappAccount   WhatsAppAccount @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+  conversations     Conversation[]
+  messages          Message[]       @relation("MessageSender")
+  groupMemberships  GroupMember[]
+
+  @@unique([whatsappAccountId, providerContactId])
+  @@index([whatsappAccountId, displayName])
+  @@index([phoneNumber])
+}
+
+model Conversation {
+  id                     String           @id @default(cuid())
+  whatsappAccountId      String
+  providerConversationId String
+  type                   ConversationType @default(DIRECT)
+  contactId              String?
+  groupId                String?
+  title                  String?
+  lastMessageAt          DateTime?
+  lastInboundAt          DateTime?
+  unreadCount            Int              @default(0)
+  isOpened               Boolean          @default(false)
+  isArchived             Boolean          @default(false)
+  isPinned               Boolean          @default(false)
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+  whatsappAccount        WhatsAppAccount  @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+  contact                Contact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  group                  Group?           @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  messages               Message[]
+
+  @@unique([whatsappAccountId, providerConversationId])
+  @@index([whatsappAccountId, lastMessageAt])
+  @@index([whatsappAccountId, isArchived, isPinned])
+}
+
+model Group {
+  id                String          @id @default(cuid())
+  whatsappAccountId String
+  providerGroupId   String
+  name              String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  whatsappAccount   WhatsAppAccount @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+  conversations     Conversation[]
+  members           GroupMember[]
+
+  @@unique([whatsappAccountId, providerGroupId])
+  @@index([whatsappAccountId, name])
+}
+
+model GroupMember {
+  groupId   String
+  contactId String
+  joinedAt  DateTime @default(now())
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, contactId])
+  @@index([contactId])
+}
+
+model Message {
+  id                     String                  @id @default(cuid())
+  whatsappAccountId      String
+  conversationId         String
+  providerMessageId      String
+  providerRemoteJid      String?
+  providerRemoteJidAlt   String?
+  providerParticipantId  String?
+  providerParticipantAlt String?
+  clientRequestId        String?
+  senderContactId        String?
+  senderName             String?
+  direction              MessageDirection
+  type                   MessageType
+  body                   String?
+  sentAt                 DateTime
+  replyToProviderId      String?
+  providerErrorCode      String?
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  whatsappAccount        WhatsAppAccount         @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+  conversation           Conversation            @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender                 Contact?                @relation("MessageSender", fields: [senderContactId], references: [id], onDelete: SetNull)
+  attachments            MessageAttachment[]
+  deliveryStatuses       MessageDeliveryStatus[]
+  reactions              MessageReaction[]
+
+  @@unique([whatsappAccountId, providerMessageId])
+  @@unique([whatsappAccountId, clientRequestId])
+  @@index([conversationId, sentAt, id])
+  @@index([whatsappAccountId, sentAt])
+}
+
+model MessageReaction {
+  id        String   @id @default(cuid())
+  messageId String
+  senderKey String
+  emoji     String
+  updatedAt DateTime @updatedAt
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, senderKey])
+  @@index([messageId, emoji])
+}
+
+model MessageAttachment {
+  id                       String   @id @default(cuid())
+  messageId                String
+  providerMediaId          String?
+  objectKey                String?
+  mimeType                 String?
+  fileName                 String?
+  byteSize                 BigInt?
+  contentSha256            String?
+  encryptedProviderMessage Bytes?
+  providerMessageNonce     Bytes?
+  providerMessageAuthTag   Bytes?
+  createdAt                DateTime @default(now())
+  message                  Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@index([providerMediaId])
+}
+
+model MessageDeliveryStatus {
+  id            String        @id @default(cuid())
+  messageId     String
+  state         DeliveryState
+  recipientId   String?
+  occurredAt    DateTime
+  providerError String?
+  message       Message       @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, state, recipientId])
+  @@index([messageId, occurredAt])
+}
+
+model SynchronizationLog {
+  id                String          @id @default(cuid())
+  whatsappAccountId String
+  state             SyncState
+  kind              String
+  providerRequestId String?
+  historyFrom       DateTime?
+  historyTo         DateTime?
+  isPartial         Boolean         @default(true)
+  recordsProcessed  Int             @default(0)
+  errorCode         String?
+  startedAt         DateTime        @default(now())
+  completedAt       DateTime?
+  whatsappAccount   WhatsAppAccount @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+
+  @@index([whatsappAccountId, startedAt])
+  @@index([state, startedAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  targetType String
+  targetId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([targetType, targetId])
+}

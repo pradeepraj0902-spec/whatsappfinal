@@ -1,0 +1,26 @@
+{
+  "name": "relay",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,worker,web -c blue,yellow,green \"npm:dev --workspace @relay/api\" \"npm:worker:dev --workspace @relay/api\" \"npm:dev --workspace @relay/web\"",
+    "build": "npm run build --workspace @relay/api && npm run build --workspace @relay/web",
+    "test": "npm run test --workspace @relay/api && npm run test --workspace @relay/web",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "bootstrap:super-admin": "npm run bootstrap:super-admin --workspace @relay/api",
+    "typecheck": "npm run typecheck --workspace @relay/api && npm run typecheck --workspace @relay/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "prisma": "^7.10.1",
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "effect": "3.22.6"
+  }
+}

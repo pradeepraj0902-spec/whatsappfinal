@@ -1,0 +1,3 @@
+ALTER TABLE "User"
+ADD COLUMN "displayName" VARCHAR(100),
+ADD COLUMN "phoneNumber" VARCHAR(32);

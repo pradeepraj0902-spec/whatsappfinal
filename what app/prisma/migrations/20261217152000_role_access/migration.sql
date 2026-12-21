@@ -1,0 +1,13 @@
+ALTER TYPE "UserRole" ADD VALUE 'SUPER_ADMIN';
+
+ALTER TABLE "User"
+ADD COLUMN "isActive" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN "scannerLimit" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "adminId" TEXT;
+
+CREATE INDEX "User_adminId_role_idx" ON "User"("adminId", "role");
+
+ALTER TABLE "User"
+ADD CONSTRAINT "User_adminId_fkey"
+FOREIGN KEY ("adminId") REFERENCES "User"("id")
+ON DELETE SET NULL ON UPDATE CASCADE;

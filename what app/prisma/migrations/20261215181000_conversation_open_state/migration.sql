@@ -1,0 +1,2 @@
+ALTER TABLE "Conversation"
+ADD COLUMN "isOpened" BOOLEAN NOT NULL DEFAULT false;
